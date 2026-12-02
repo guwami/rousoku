@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rousoku</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">Rousoku</div>
+      <form id="symbol-form" class="symbol">
+        <input id="symbol" value="^N225" spellcheck="false" autocomplete="off" aria-label="銘柄シンボル" />
+      </form>
+      <div class="seg" role="group" aria-label="足の種類">
+        <button data-interval="15m">15分足</button>
+        <button data-interval="1d" class="on">日足</button>
+      </div>
+      <div class="tools">
+        <button id="draw" class="tool" aria-pressed="false" title="予想のローソク足を描く（Esc で終了）">✎ 描く</button>
+        <button id="undo" class="tool" title="最後の 1 本を消す（⌘Z）">1本戻す</button>
+        <button id="clear" class="tool" title="この予想をすべて消す">消す</button>
+        <button id="hline" class="tool" aria-pressed="false" title="水平線を引く（Esc で終了）">― 水平線</button>
+        <button id="turns" class="tool" aria-pressed="true" title="トレンドの転換点（山・谷）と値を表示">転換点</button>
+        <button id="renew" class="tool accent" hidden title="確定した予想を履歴に残して、新しく描く">新しく予想する</button>
+      </div>
+      <div id="status" class="status"></div>
+    </header>
+    <main>
+      <div class="titlebar">
+        <div id="title" class="title"></div>
+        <div id="hint" class="hint"></div>
+      </div>
+      <div id="chart" class="chart"></div>
+      <div id="weekdays" class="weekdays" aria-hidden="true"></div>
+      <div class="legend">
+        <span><i style="background: var(--ma-short)"></i>MA5</span>
+        <span><i style="background: var(--ma-mid)"></i>MA25</span>
+        <span><i style="background: var(--ma-long)"></i>MA75</span>
+        <span><b class="band"></b>BB ±1σ</span>
+        <span><i class="dots"></i>BB ±2σ</span>
+        <span><b class="ghost"></b>予想（点線は予想込みの指標）</span>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

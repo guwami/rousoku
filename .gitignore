@@ -1,0 +1,17 @@
+# 依存パッケージ・ビルド成果物
+node_modules/
+dist/
+
+# Vercel
+.vercel/
+
+# 秘密の値（API キーなど）は絶対にコミットしない
+.env
+.env.*
+!.env.example
+
+# OS / エディタ
+.DS_Store
+*.log
+.idea/
+.vscode/

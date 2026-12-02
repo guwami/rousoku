@@ -1,0 +1,111 @@
+:root {
+  --bg: #0e1116;
+  --panel: #151a21;
+  --line: #262d37;
+  --text: #d7dde5;
+  --muted: #7d8794;
+  --up: #e5534b;      /* 日本式：陽線は赤 */
+  --down: #3fb4a0;    /* 陰線は緑 */
+  --ma-short: #e8b45c;
+  --ma-mid: #6aa9ff;
+  --ma-long: #cfd6df;
+  --level: #e8b45c;
+  --bb: #a58bff;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+body { display: flex; flex-direction: column; }
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.brand { font-weight: 600; letter-spacing: 0.04em; }
+
+.symbol input {
+  width: 120px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  padding: 5px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.seg button.on { background: var(--panel); color: var(--text); }
+
+.status { margin-left: auto; color: var(--muted); font-size: 12px; }
+.status.error { color: var(--up); }
+
+main { flex: 1; display: flex; flex-direction: column; padding: 8px 16px 12px; min-height: 0; }
+.title { color: var(--muted); font-size: 13px; padding: 2px 0 6px; }
+.chart { flex: 1; min-height: 320px; position: relative; }
+
+.legend { display: flex; gap: 16px; color: var(--muted); font-size: 12px; padding-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; }
+
+.tools { display: flex; gap: 6px; }
+.tool {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.tool:hover:not(:disabled) { color: var(--text); }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.tool[aria-pressed="true"] { background: var(--panel); color: var(--text); border-color: var(--ma-short); }
+.tool.accent { color: var(--ma-short); border-color: var(--ma-short); }
+
+.titlebar { display: flex; flex-direction: column; }
+/* ヒントの有無でチャートの位置がずれないよう、1 行ぶん常に確保する */
+.hint { color: var(--ma-short); font-size: 12px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.chart.drawing { cursor: crosshair; touch-action: none; }
+
+.legend .ghost {
+  display: inline-block; width: 8px; height: 12px; margin-right: 6px; vertical-align: middle;
+  border: 1px solid var(--up); background: transparent;
+}
+
+/* ホバーした足の幅の縦帯（白 10%） */
+.hover-band {
+  position: absolute; top: 0; display: none; pointer-events: none; z-index: 3;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* 時間軸の下の曜日（月・水・金） */
+.weekdays { position: relative; height: 16px; color: var(--muted); font-size: 11px; }
+.weekdays span { position: absolute; top: 0; transform: translateX(-50%); }
+
+.legend .band {
+  display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: middle;
+  background: rgba(165, 139, 255, 0.25);
+}
+.legend i.dots { background: none; border-top: 2px dotted var(--bb); height: 0; }
