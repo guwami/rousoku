@@ -217,8 +217,9 @@ function renderLines() {
   for (const pl of state.priceLines) candles.removePriceLine(pl);
   state.priceLines = (prefs.lines ? state.lines : []).map(l => candles.createPriceLine({
     price: l.price,
-    color: alpha(color('--level'), 0.8),
-    lineWidth: 1,
+    // 細い線ではなく、少し太い半透明の帯にする（4px が lightweight-charts の上限）
+    color: alpha(color('--level'), 0.35),
+    lineWidth: 4,
     lineStyle: 0,
     axisLabelVisible: true,
     title: l.from === 'turn' ? '転換点' : ''
