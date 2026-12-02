@@ -6,9 +6,9 @@
   --muted: #7d8794;
   --up: #e5534b;      /* 日本式：陽線は赤 */
   --down: #3fb4a0;    /* 陰線は緑 */
-  --ma-short: #e8b45c;
-  --ma-mid: #6aa9ff;
-  --ma-long: #cfd6df;
+  --ma-short: #f5d547;  /* 短期：黄 */
+  --ma-mid: #ff7eb6;    /* 中期：ピンク */
+  --ma-long: #5fd068;   /* 長期：緑 */
   --level: #e8b45c;
   --bb: #a58bff;
   color-scheme: dark;
@@ -37,8 +37,9 @@ body { display: flex; flex-direction: column; }
 
 .brand { font-weight: 600; letter-spacing: 0.04em; }
 
-.symbol input {
-  width: 120px;
+.search { position: relative; }
+.search input {
+  width: 260px;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--line);
@@ -109,3 +110,45 @@ main { flex: 1; display: flex; flex-direction: column; padding: 8px 16px 12px; m
   background: rgba(165, 139, 255, 0.25);
 }
 .legend i.dots { background: none; border-top: 2px dotted var(--bb); height: 0; }
+
+/* 検索結果 */
+.results {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
+  width: 340px; max-width: calc(100vw - 32px); margin: 0; padding: 4px; list-style: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.results li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.results li[aria-selected="true"], .results li:hover { background: rgba(255, 255, 255, 0.06); }
+.results .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results .sym, .results .note { color: var(--muted); font-size: 12px; }
+
+/* 銘柄リスト */
+.watchlist {
+  display: flex; gap: 6px; padding: 8px 16px; overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.chip {
+  display: flex; align-items: center; gap: 6px; flex: none;
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px;
+  color: var(--muted); background: transparent; font: inherit; font-size: 13px; cursor: pointer;
+}
+.chip.on { color: var(--text); background: var(--panel); border-color: var(--muted); }
+.chip .sym { font-size: 11px; color: var(--muted); }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ma-short); }
+.chip .x {
+  border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer;
+  width: 18px; height: 18px; border-radius: 50%; line-height: 1; padding: 0;
+}
+.chip .x:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.watchlist .empty { color: var(--muted); font-size: 12px; }
+
+.tools-bar { justify-content: space-between; }
+.toggles { display: flex; gap: 4px; align-items: center; }
+.toggles-label { color: var(--muted); font-size: 12px; margin-right: 4px; }
+.toggle {
+  background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.toggle[aria-pressed="true"] { color: var(--text); background: var(--panel); }
+.toggle[aria-pressed="false"] { text-decoration: line-through; opacity: 0.6; }

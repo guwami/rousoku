@@ -9,23 +9,33 @@
   <body>
     <header class="bar">
       <div class="brand">Rousoku</div>
-      <form id="symbol-form" class="symbol">
-        <input id="symbol" value="^N225" spellcheck="false" autocomplete="off" aria-label="銘柄シンボル" />
+      <form id="symbol-form" class="search" autocomplete="off">
+        <input id="symbol" placeholder="銘柄を検索（トヨタ / 7203 / AAPL）" spellcheck="false" aria-label="銘柄を検索" aria-controls="results" />
+        <ul id="results" class="results" role="listbox" hidden></ul>
       </form>
       <div class="seg" role="group" aria-label="足の種類">
         <button data-interval="15m">15分足</button>
         <button data-interval="1d" class="on">日足</button>
       </div>
+      <div id="status" class="status"></div>
+    </header>
+    <nav id="watchlist" class="watchlist" aria-label="銘柄リスト"></nav>
+    <div class="bar tools-bar">
       <div class="tools">
         <button id="draw" class="tool" aria-pressed="false" title="予想のローソク足を描く（Esc で終了）">✎ 描く</button>
         <button id="undo" class="tool" title="最後の 1 本を消す（⌘Z）">1本戻す</button>
         <button id="clear" class="tool" title="この予想をすべて消す">消す</button>
-        <button id="hline" class="tool" aria-pressed="false" title="水平線を引く（Esc で終了）">― 水平線</button>
-        <button id="turns" class="tool" aria-pressed="true" title="トレンドの転換点（山・谷）と値を表示">転換点</button>
+        <button id="hline" class="tool" aria-pressed="false" title="水平線を引く（Esc で終了）">― 線を引く</button>
         <button id="renew" class="tool accent" hidden title="確定した予想を履歴に残して、新しく描く">新しく予想する</button>
       </div>
-      <div id="status" class="status"></div>
-    </header>
+      <div class="toggles" role="group" aria-label="表示">
+        <span class="toggles-label">表示</span>
+        <button class="toggle" data-pref="ma" aria-pressed="true" title="移動平均線（5・25・75）">MA</button>
+        <button class="toggle" data-pref="bb" aria-pressed="true" title="ボリンジャーバンド（±1σ・±2σ）">BB</button>
+        <button class="toggle" data-pref="lines" aria-pressed="true" title="引いた水平線">水平線</button>
+        <button class="toggle" data-pref="turns" aria-pressed="true" title="トレンドの転換点（山・谷）と値">転換点</button>
+      </div>
+    </div>
     <main>
       <div class="titlebar">
         <div id="title" class="title"></div>

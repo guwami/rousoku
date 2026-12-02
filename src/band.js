@@ -5,6 +5,7 @@ export class BandPrimitive {
   constructor(fill) {
     this.fill = fill;
     this.data = [];   // { time, upper, lower }[]
+    this.visible = true;
     this.chart = null;
     this.series = null;
     this.requestUpdate = null;
@@ -30,6 +31,11 @@ export class BandPrimitive {
     this.requestUpdate?.();
   }
 
+  setVisible(visible) {
+    this.visible = visible;
+    this.requestUpdate?.();
+  }
+
   updateAllViews() {}
 
   paneViews() {
@@ -37,7 +43,7 @@ export class BandPrimitive {
   }
 
   draw(target) {
-    if (!this.chart || this.data.length < 2) return;
+    if (!this.visible || !this.chart || this.data.length < 2) return;
     const ts = this.chart.timeScale();
     const pts = [];
     for (const d of this.data) {

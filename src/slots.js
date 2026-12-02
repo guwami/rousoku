@@ -11,9 +11,9 @@ const weekday = t => new Date(t * 1000).getUTCDay();
  * @param bars     過去の足（time 昇順）
  * @param interval '15m' | '1d'
  * @param after    この時刻より後の枠を作る
- * @param days     何営業日ぶん作るか
+ * @param weeks    何週間先まで作るか
  */
-export function futureSlots(bars, interval, after, days) {
+export function futureSlots(bars, interval, after, weeks = 8) {
   const recent = bars.slice(-400);
   // 土日にも足がある銘柄（暗号資産など）は土日も枠を作る
   const tradesWeekends = recent.some(b => weekday(b.time) === 0 || weekday(b.time) === 6);
@@ -26,17 +26,13 @@ export function futureSlots(bars, interval, after, days) {
   if (!tods.length) return [];
 
   const out = [];
-  let day = after - mod(after, DAY);
-  let countedDays = 0;
-  while (countedDays < days) {
-    if (isTradingDay(day)) {
-      let added = false;
-      for (const tod of tods) {
-        if (day + tod > after) { out.push(day + tod); added = true; }
-      }
-      if (added) countedDays++;
+  const until = after + weeks * 7 * DAY;
+  for (let day = after - mod(after, DAY); day <= until; day += DAY) {
+    if (!isTradingDay(day)) continue;
+    for (const tod of tods) {
+      const t = day + tod;
+      if (t > after && t <= until) out.push(t);
     }
-    day += DAY;
   }
   return out;
 }

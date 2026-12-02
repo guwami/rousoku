@@ -28,12 +28,13 @@ const line = (c, width = 1, style = 0) =>
 // 指標は「実際」と「予想込み（点線）」の 2 組。予想込みは予想の起点から右だけ描く
 const INDICATORS = [
   // ±2σ は点線だけ。±1σ は線を引かず、下の BandPrimitive で塗る
-  { key: 'bbUpper2', color: '--bb', width: 1, style: 1 },
-  { key: 'bbMiddle', color: '--bb', width: 1, style: 0, alpha: 0.45 },
-  { key: 'bbLower2', color: '--bb', width: 1, style: 1 },
-  { key: 'ma5', color: '--ma-short', width: 2, style: 0 },
-  { key: 'ma25', color: '--ma-mid', width: 2, style: 0 },
-  { key: 'ma75', color: '--ma-long', width: 2, style: 0 }
+  // group は表示のオンオフ（prefs.ma / prefs.bb）の単位
+  { key: 'bbUpper2', group: 'bb', color: '--bb', width: 1, style: 1 },
+  { key: 'bbMiddle', group: 'bb', color: '--bb', width: 1, style: 0, alpha: 0.45 },
+  { key: 'bbLower2', group: 'bb', color: '--bb', width: 1, style: 1 },
+  { key: 'ma5', group: 'ma', color: '--ma-short', width: 2, style: 0 },
+  { key: 'ma25', group: 'ma', color: '--ma-mid', width: 2, style: 0 },
+  { key: 'ma75', group: 'ma', color: '--ma-long', width: 2, style: 0 }
 ];
 const actualLines = {}, predictedLines = {};
 for (const ind of INDICATORS) {
@@ -59,15 +60,25 @@ const predicted = chart.addSeries(CandlestickSeries, {
 });
 // トレンドの転換点（山・谷）の印と値
 const turnMarkers = createSeriesMarkers(candles, []);
+// 見えない目印。チャートは「値のある最後の足」の約 1 画面先までしかスクロールできないので、
+// 描ける枠の最後（8 週先）に点を置いて、そこまでスクロールできるようにする
+const anchor = chart.addSeries(LineSeries, {
+  color: 'rgba(0, 0, 0, 0)', lineVisible: false, pointMarkersVisible: false,
+  priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+  autoscaleInfoProvider: () => null
+});
 
 const $ = id => document.getElementById(id);
 const statusEl = $('status'), titleEl = $('title'), hintEl = $('hint');
 const drawBtn = $('draw'), undoBtn = $('undo'), clearBtn = $('clear'), renewBtn = $('renew');
-const hlineBtn = $('hline'), turnsBtn = $('turns');
+const hlineBtn = $('hline');
+const searchInput = $('symbol'), resultsEl = $('results'), watchlistEl = $('watchlist');
 
+const prefs = store.getPrefs();   // 表示のオンオフと、最後に見ていた銘柄・足
 const state = {
-  symbol: '^N225',
-  interval: '1d',
+  symbol: prefs.symbol,
+  interval: prefs.interval,
+  watchlist: store.getWatchlist(),
   data: null,      // API の応答
   bars: [],        // 実際の足（現地時刻）
   slots: [],       // 予想を描ける未来の枠（現地時刻）
@@ -75,7 +86,6 @@ const state = {
   locked: false,   // 描いた後に実際の足が進んだ = 予想は確定
   drawing: false,  // 予想を描くモード
   lining: false,   // 水平線を引くモード
-  showTurns: true, // 転換点を表示するか
   turns: [],       // 転換点（現地時刻）
   lines: [],       // 水平線（store.js の形）
   priceLines: [],  // チャート上の水平線オブジェクト
@@ -117,6 +127,9 @@ function render() {
   // 予想を描ける未来の枠は空白データとして時間軸に並べる
   candles.setData([...bars, ...state.slots.map(time => ({ time }))]);
   predicted.setData(preds);
+  anchor.setData(state.slots.length && bars.length
+    ? [{ time: state.slots[state.slots.length - 1], value: bars[bars.length - 1].close }]
+    : []);
 
   const actual = computeIndicators(bars);
   for (const ind of INDICATORS) actualLines[ind.key].setData(actual[ind.key]);
@@ -133,7 +146,7 @@ function render() {
     predictedBand.setData([]);
   }
 
-  turnMarkers.setMarkers(state.showTurns ? state.turns.map(t => ({
+  turnMarkers.setMarkers(prefs.turns ? state.turns.map(t => ({
     time: t.time,
     position: t.type === 'high' ? 'aboveBar' : 'belowBar',
     shape: t.type === 'high' ? 'arrowDown' : 'arrowUp',
@@ -202,7 +215,7 @@ chart.subscribeCrosshairMove(param => {
 
 function renderLines() {
   for (const pl of state.priceLines) candles.removePriceLine(pl);
-  state.priceLines = state.lines.map(l => candles.createPriceLine({
+  state.priceLines = (prefs.lines ? state.lines : []).map(l => candles.createPriceLine({
     price: l.price,
     color: alpha(color('--level'), 0.8),
     lineWidth: 1,
@@ -221,7 +234,7 @@ function updateControls() {
   clearBtn.disabled = state.locked || !n;
   renewBtn.hidden = !state.locked;
   hlineBtn.disabled = !state.bars.length;
-  turnsBtn.setAttribute('aria-pressed', String(state.showTurns));
+  for (const btn of toggleBtns) btn.setAttribute('aria-pressed', String(!!prefs[btn.dataset.pref]));
 
   if (state.lining) {
     hintEl.textContent = 'クリックで水平線を引く（転換点の値の近くはその値に合わせる）。線の上をクリックすると消す';
@@ -229,7 +242,7 @@ function updateControls() {
     hintEl.textContent = '描いた後に実際の値動きが進んだので、この予想は確定しました。';
   } else if (state.drawing) {
     hintEl.textContent = n
-      ? `空いている所をドラッグで ${n + 1} 本目。描いた足は 胴体の端で始値・終値、胴体の上下でヒゲ、胴体の中で移動`
+      ? `空いている所をドラッグで ${n + 1} 本目（8 週先まで。横スクロールで先へ）。描いた足は 胴体の端で始値・終値、胴体の上下でヒゲ、胴体の中で移動`
       : '右側の空いている所をドラッグ：押した所が始値、離した所が終値、上下に動かした端がヒゲ';
   } else {
     hintEl.textContent = '';
@@ -267,6 +280,8 @@ async function load() {
     fitView();
 
     titleEl.textContent = `${data.name}（${data.symbol}）${data.currency ? ' / ' + data.currency : ''}`;
+    setPref('symbol', state.symbol);
+    renderWatchlist();
     setStatus(`更新 ${new Date(data.fetchedAt).toLocaleTimeString('ja-JP')}`);
   } catch (error) {
     console.error(error);
@@ -281,7 +296,7 @@ function refreshLock() {
   const preds = predictedBars();
   // 確定済みなら予想の右端の先まで、そうでなければ最新の足の次から枠を作る
   const after = state.locked && preds.length ? Math.max(lastActual(), preds[preds.length - 1].time) : lastActual();
-  state.slots = futureSlots(state.bars, state.interval, after, state.interval === '1d' ? 30 : 5);
+  state.slots = futureSlots(state.bars, state.interval, after, 8);   // 8 週間先まで
 }
 
 function save() {
@@ -291,6 +306,7 @@ function save() {
   }
   const n = state.draft?.candles.length || 0;
   setStatus(n ? `予想 ${n} 本を保存しました` : '予想を消しました');
+  renderWatchlist();
 }
 
 // ---------- 描く操作 ----------
@@ -302,12 +318,20 @@ function setDrawing(on) {
   chartEl.classList.toggle('drawing', on);
   // 描画中はドラッグでチャートが動かないようにする（ホイールでの拡大縮小は残す）
   chart.applyOptions({
-    handleScroll: on ? { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } : true
+    handleScroll: on ? { mouseWheel: true, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } : true
   });
   // 15 分足は 30 日表示だと細すぎて描けないので、直近に寄せる（ホイールで調整可）
   if (on && state.interval === '15m') {
     const n = state.bars.length + (state.draft?.candles.length || 0);
     chart.timeScale().setVisibleLogicalRange({ from: n - 40, to: n + 24 });
+  } else if (on) {
+    // 次に描く枠が画面の右端より先なら、見える所までずらす
+    const next = state.bars.length + (state.draft?.candles.length || 0);
+    const r = chart.timeScale().getVisibleLogicalRange();
+    if (r && next > r.to - 3) {
+      const w = r.to - r.from;
+      chart.timeScale().setVisibleLogicalRange({ from: next - w * 0.7, to: next + w * 0.3 });
+    }
   }
   updateControls();
 }
@@ -316,6 +340,8 @@ function setDrawing(on) {
 
 function setLining(on) {
   if (on && state.drawing) setDrawing(false);
+  // 線を引くときは、隠していた水平線も表示する
+  if (on && !prefs.lines) setPref('lines', true);
   state.lining = on;
   hlineBtn.setAttribute('aria-pressed', String(on));
   chartEl.classList.toggle('drawing', on || state.drawing);
@@ -345,7 +371,7 @@ chart.subscribeClick(param => {
   // 画面に見えている転換点のうち、クリックした高さに近いものがあればその値に合わせる
   const range = chart.timeScale().getVisibleRange();
   let best = SNAP_PX + 1;
-  for (const t of state.showTurns ? state.turns : []) {
+  for (const t of prefs.turns ? state.turns : []) {
     if (range && (t.time < range.from || t.time > range.to)) continue;
     const ty = candles.priceToCoordinate(t.price);
     if (ty != null && Math.abs(ty - y) < best) { best = Math.abs(ty - y); price = t.price; from = 'turn'; }
@@ -364,7 +390,6 @@ function saveLines(message) {
 }
 
 hlineBtn.addEventListener('click', () => setLining(!state.lining));
-turnsBtn.addEventListener('click', () => { state.showTurns = !state.showTurns; render(); });
 
 function pointerToChart(e) {
   const rect = chartEl.getBoundingClientRect();
@@ -525,20 +550,181 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && state.drawing) { e.preventDefault(); undo(); }
 });
 
-// ---------- 銘柄・足の切り替え ----------
+// ---------- 表示のオンオフ ----------
+
+const toggleBtns = [...document.querySelectorAll('.toggle')];
+
+function setPref(key, value) {
+  prefs[key] = value;
+  store.savePrefs(prefs);
+}
+
+function applyVisibility() {
+  for (const ind of INDICATORS) {
+    const visible = !!prefs[ind.group];
+    actualLines[ind.key].applyOptions({ visible });
+    predictedLines[ind.key].applyOptions({ visible });
+  }
+  actualBand.setVisible(prefs.bb);
+  predictedBand.setVisible(prefs.bb);
+}
+
+for (const btn of toggleBtns) {
+  btn.addEventListener('click', () => {
+    setPref(btn.dataset.pref, !prefs[btn.dataset.pref]);
+    applyVisibility();
+    render();
+  });
+}
+
+// ---------- 銘柄リスト ----------
+
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function renderWatchlist() {
+  const withDrafts = store.symbolsWithDrafts();
+  watchlistEl.innerHTML = state.watchlist.length
+    ? state.watchlist.map(w => `
+      <div class="chip${w.symbol === state.symbol ? ' on' : ''}" data-symbol="${escapeHtml(w.symbol)}" role="button" tabindex="0" title="${escapeHtml(w.symbol)}">
+        ${withDrafts.has(w.symbol) ? '<span class="dot" title="予想あり"></span>' : ''}
+        <span class="name">${escapeHtml(w.name || w.symbol)}</span>
+        <span class="sym">${escapeHtml(w.symbol)}</span>
+        <button class="x" data-remove="${escapeHtml(w.symbol)}" title="リストから外す（予想は残ります）" aria-label="${escapeHtml(w.name || w.symbol)} をリストから外す">×</button>
+      </div>`).join('')
+    : '<span class="empty">銘柄を検索してリストに追加できます</span>';
+}
+
+function selectSymbol(symbol) {
+  if (state.drawing) setDrawing(false);
+  if (state.lining) setLining(false);
+  state.symbol = symbol;
+  renderWatchlist();
+  load();
+}
+
+function addToWatchlist(symbol, name) {
+  const found = state.watchlist.find(w => w.symbol === symbol);
+  if (found) {
+    if (!found.name && name) found.name = name;
+  } else {
+    state.watchlist.push({ symbol, name: name || '' });
+  }
+  store.saveWatchlist(state.watchlist);
+}
+
+watchlistEl.addEventListener('click', e => {
+  const remove = e.target.closest('[data-remove]');
+  if (remove) {
+    e.stopPropagation();
+    state.watchlist = state.watchlist.filter(w => w.symbol !== remove.dataset.remove);
+    store.saveWatchlist(state.watchlist);
+    renderWatchlist();
+    return;
+  }
+  const chip = e.target.closest('.chip');
+  if (chip && chip.dataset.symbol !== state.symbol) selectSymbol(chip.dataset.symbol);
+});
+watchlistEl.addEventListener('keydown', e => {
+  const chip = e.target.closest('.chip');
+  if (chip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectSymbol(chip.dataset.symbol); }
+});
+
+// ---------- 銘柄検索 ----------
+
+const search = { results: [], active: -1, timer: 0, seq: 0 };
+
+function renderResults() {
+  if (!search.results.length) { resultsEl.hidden = true; resultsEl.innerHTML = ''; return; }
+  resultsEl.hidden = false;
+  resultsEl.innerHTML = search.results.map((r, i) => `
+    <li role="option" data-i="${i}" aria-selected="${i === search.active}">
+      <span class="name">${escapeHtml(r.name)}</span>
+      <span class="sym">${escapeHtml(r.symbol)}</span>
+      <span class="note">${state.watchlist.some(w => w.symbol === r.symbol) ? 'リスト済み' : escapeHtml(r.exchange || '')}</span>
+    </li>`).join('');
+}
+
+function closeResults() {
+  search.results = [];
+  search.active = -1;
+  renderResults();
+}
+
+function pickResult(r) {
+  addToWatchlist(r.symbol, r.name);
+  searchInput.value = '';
+  closeResults();
+  selectSymbol(r.symbol);
+  setStatus(`${r.name} をリストに追加しました`);
+}
+
+searchInput.addEventListener('input', () => {
+  clearTimeout(search.timer);
+  const q = searchInput.value.trim();
+  if (!q) { closeResults(); return; }
+  search.timer = setTimeout(async () => {
+    const seq = ++search.seq;
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (seq !== search.seq) return;
+      search.results = data.results || [];
+      search.active = search.results.length ? 0 : -1;
+      renderResults();
+    } catch {
+      if (seq === search.seq) closeResults();
+    }
+  }, 250);
+});
+
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!search.results.length) return;
+    e.preventDefault();
+    const d = e.key === 'ArrowDown' ? 1 : -1;
+    search.active = (search.active + d + search.results.length) % search.results.length;
+    renderResults();
+  } else if (e.key === 'Escape') {
+    closeResults();
+  }
+});
 
 $('symbol-form').addEventListener('submit', e => {
   e.preventDefault();
-  const v = $('symbol').value.trim();
-  if (v) { state.symbol = v; load(); }
+  if (search.results[search.active]) { pickResult(search.results[search.active]); return; }
+  // 候補が無いときは、入力をそのまま Yahoo のシンボルとして開いてリストに足す
+  const v = searchInput.value.trim();
+  if (!v) return;
+  addToWatchlist(v, '');
+  searchInput.value = '';
+  closeResults();
+  selectSymbol(v);
 });
 
-document.querySelectorAll('.seg button').forEach(btn => {
+resultsEl.addEventListener('mousedown', e => {
+  const li = e.target.closest('li');
+  if (li) { e.preventDefault(); pickResult(search.results[Number(li.dataset.i)]); }
+});
+searchInput.addEventListener('blur', () => setTimeout(closeResults, 100));
+
+// ---------- 足の切り替え ----------
+
+const segBtns = [...document.querySelectorAll('.seg button')];
+segBtns.forEach(btn => {
+  btn.classList.toggle('on', btn.dataset.interval === state.interval);
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b === btn));
+    if (btn.dataset.interval === state.interval) return;
+    segBtns.forEach(b => b.classList.toggle('on', b === btn));
     state.interval = btn.dataset.interval;
+    setPref('interval', state.interval);
+    if (state.drawing) setDrawing(false);
     load();
   });
 });
 
+applyVisibility();
+renderWatchlist();
 load();
+
+// 開発中だけ、ブラウザのコンソールから中身を見られるようにする（本番ビルドには入らない）
+if (import.meta.env.DEV) window.__rousoku = { chart, state, candles };

@@ -64,3 +64,35 @@ export function saveLines(symbol, lines) {
   else delete db.lines[symbol];
   return write(db);
 }
+
+// ---------- 銘柄リストと表示設定 ----------
+// watchlist = [{ symbol, name }]、prefs = { ma, bb, lines, turns, symbol, interval }
+
+const DEFAULT_WATCHLIST = [{ symbol: '^N225', name: '日経平均株価' }];
+const DEFAULT_PREFS = { ma: true, bb: true, lines: true, turns: true, symbol: '^N225', interval: '1d' };
+
+export function getWatchlist() {
+  const list = read().watchlist;
+  return Array.isArray(list) && list.length ? list : DEFAULT_WATCHLIST.map(w => ({ ...w }));
+}
+
+export function saveWatchlist(list) {
+  const db = read();
+  db.watchlist = list;
+  return write(db);
+}
+
+export function getPrefs() {
+  return { ...DEFAULT_PREFS, ...(read().prefs || {}) };
+}
+
+export function savePrefs(prefs) {
+  const db = read();
+  db.prefs = prefs;
+  return write(db);
+}
+
+/** 描きかけの予想がある銘柄（足の種類は問わない） */
+export function symbolsWithDrafts() {
+  return new Set(Object.values(read().drafts).filter(d => d.candles?.length).map(d => d.symbol));
+}
