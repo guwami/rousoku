@@ -61,7 +61,7 @@ const predicted = chart.addSeries(CandlestickSeries, {
 // トレンドの転換点（山・谷）の印と値
 const turnMarkers = createSeriesMarkers(candles, []);
 // 見えない目印。チャートは「値のある最後の足」の約 1 画面先までしかスクロールできないので、
-// 描ける枠の最後（8 週先）に点を置いて、そこまでスクロールできるようにする
+// 描ける枠の最後（12 週先）に点を置いて、そこまでスクロールできるようにする
 const anchor = chart.addSeries(LineSeries, {
   color: 'rgba(0, 0, 0, 0)', lineVisible: false, pointMarkersVisible: false,
   priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
@@ -243,7 +243,7 @@ function updateControls() {
     hintEl.textContent = '描いた後に実際の値動きが進んだので、この予想は確定しました。';
   } else if (state.drawing) {
     hintEl.textContent = n
-      ? `空いている所をドラッグで ${n + 1} 本目（8 週先まで。横スクロールで先へ）。描いた足は 胴体の端で始値・終値、胴体の上下でヒゲ、胴体の中で移動`
+      ? `空いている所をドラッグで ${n + 1} 本目（12 週先まで。横スクロールで先へ）。描いた足は 胴体の端で始値・終値、胴体の上下でヒゲ、胴体の中で移動`
       : '右側の空いている所をドラッグ：押した所が始値、離した所が終値、上下に動かした端がヒゲ';
   } else {
     hintEl.textContent = '';
@@ -297,7 +297,7 @@ function refreshLock() {
   const preds = predictedBars();
   // 確定済みなら予想の右端の先まで、そうでなければ最新の足の次から枠を作る
   const after = state.locked && preds.length ? Math.max(lastActual(), preds[preds.length - 1].time) : lastActual();
-  state.slots = futureSlots(state.bars, state.interval, after, 8);   // 8 週間先まで
+  state.slots = futureSlots(state.bars, state.interval, after, 12);   // 12 週間先まで
 }
 
 function save() {

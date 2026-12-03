@@ -13,7 +13,7 @@ const weekday = t => new Date(t * 1000).getUTCDay();
  * @param after    この時刻より後の枠を作る
  * @param weeks    何週間先まで作るか
  */
-export function futureSlots(bars, interval, after, weeks = 8) {
+export function futureSlots(bars, interval, after, weeks = 12) {
   const recent = bars.slice(-400);
   // 土日にも足がある銘柄（暗号資産など）は土日も枠を作る
   const tradesWeekends = recent.some(b => weekday(b.time) === 0 || weekday(b.time) === 6);
