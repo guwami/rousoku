@@ -96,3 +96,19 @@ export function savePrefs(prefs) {
 export function symbolsWithDrafts() {
   return new Set(Object.values(read().drafts).filter(d => d.candles?.length).map(d => d.symbol));
 }
+
+// ---------- ライン・ペン ----------
+// drawing = { id, type: 'line' | 'pen', points: [{ time /* UTC 秒（小数可） */, price }], createdAt }
+// 足の種類で時間の並びが違うので、銘柄×足の種類ごと（予想と同じキー）に保存する。
+
+export function getDrawings(key) {
+  return read().drawings?.[key] || [];
+}
+
+export function saveDrawings(key, list) {
+  const db = read();
+  db.drawings = db.drawings || {};
+  if (list.length) db.drawings[key] = list;
+  else delete db.drawings[key];
+  return write(db);
+}

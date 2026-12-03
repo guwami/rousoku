@@ -2,6 +2,7 @@ import { createChart, createSeriesMarkers, CandlestickSeries, LineSeries } from 
 import { sma, bollinger, turningPoints } from './indicators.js';
 import { futureSlots } from './slots.js';
 import { BandPrimitive } from './band.js';
+import { DrawingsPrimitive, distanceToSegment } from './drawings.js';
 import * as store from './store.js';
 
 const css = getComputedStyle(document.documentElement);
@@ -72,6 +73,8 @@ const $ = id => document.getElementById(id);
 const statusEl = $('status'), titleEl = $('title'), hintEl = $('hint');
 const drawBtn = $('draw'), undoBtn = $('undo'), clearBtn = $('clear'), renewBtn = $('renew');
 const hlineBtn = $('hline');
+// ツールボタン（同時に使えるのは 1 つ）
+const toolBtns = { draw: drawBtn, hline: hlineBtn, line: $('line'), pen: $('pen'), erase: $('erase') };
 const searchInput = $('symbol'), resultsEl = $('results'), watchlistEl = $('watchlist');
 
 const prefs = store.getPrefs();   // 表示のオンオフと、最後に見ていた銘柄・足
@@ -84,8 +87,12 @@ const state = {
   slots: [],       // 予想を描ける未来の枠（現地時刻）
   draft: null,     // 描いている予想（store.js の形、時刻は UTC）
   locked: false,   // 描いた後に実際の足が進んだ = 予想は確定
-  drawing: false,  // 予想を描くモード
-  lining: false,   // 水平線を引くモード
+  tool: null,      // 使っているツール：'draw'（予想）| 'hline' | 'line' | 'pen' | 'erase' | null
+  drawing: false,  // tool === 'draw'
+  lining: false,   // tool === 'hline'
+  drawings: [],    // ライン・ペン（store.js の形、時刻は UTC）
+  sketch: null,    // 描いている途中のライン・ペン
+  erasing: false,  // 消しゴムでドラッグ中
   turns: [],       // 転換点（現地時刻）
   lines: [],       // 水平線（store.js の形）
   priceLines: [],  // チャート上の水平線オブジェクト
@@ -98,6 +105,49 @@ const offset = () => state.data?.gmtoffset || 0;
 const lastActual = () => state.bars.length ? state.bars[state.bars.length - 1].time : 0;
 // 予想の足（現地時刻）
 const predictedBars = () => (state.draft?.candles || []).map(c => ({ ...c, time: c.time + offset() }));
+
+// ---------- 時刻 ⇔ 横位置 ----------
+// 足の並び（実際の足 + 未来の枠）に沿って、時刻と「何本目か（小数）」を相互に変換する。
+// 足と足の間や、範囲の外は前後の間隔で補間する。
+
+function allTimes() {
+  return state.bars.length ? [...state.bars.map(b => b.time), ...state.slots] : [];
+}
+
+function timeToLogical(t, times = allTimes()) {
+  const n = times.length;
+  if (!n) return null;
+  if (n === 1) return 0;
+  if (t <= times[0]) return (t - times[0]) / (times[1] - times[0]);
+  if (t >= times[n - 1]) return n - 1 + (t - times[n - 1]) / (times[n - 1] - times[n - 2]);
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= t) lo = mid; else hi = mid;
+  }
+  return lo + (t - times[lo]) / (times[hi] - times[lo]);
+}
+
+function logicalToTime(l, times = allTimes()) {
+  const n = times.length;
+  if (!n) return null;
+  if (n === 1) return times[0];
+  if (l <= 0) return times[0] + l * (times[1] - times[0]);
+  if (l >= n - 1) return times[n - 1] + (l - (n - 1)) * (times[n - 1] - times[n - 2]);
+  const i = Math.floor(l);
+  return times[i] + (l - i) * (times[i + 1] - times[i]);
+}
+
+// ライン・ペン（時刻は UTC で保存し、描くときに現地時刻にずらす）
+const drawingsLayer = new DrawingsPrimitive({
+  timeToX: t => {
+    const l = timeToLogical(t + offset());
+    return l == null ? null : chart.timeScale().logicalToCoordinate(l);
+  },
+  color: 'rgba(230, 237, 243, 0.9)',
+  highlight: color('--up')
+});
+candles.attachPrimitive(drawingsLayer);
 
 // 価格の表示：大きい値は整数、小さい値（為替など）は小数まで
 function formatPrice(p) {
@@ -155,6 +205,7 @@ function render() {
     size: 0.6
   })) : []);
   renderLines();
+  drawingsLayer.update({ items: state.drawings, visible: prefs.lines });
   updateControls();
   scheduleWeekdays();
 }
@@ -218,7 +269,7 @@ function renderLines() {
   state.priceLines = (prefs.lines ? state.lines : []).map(l => candles.createPriceLine({
     price: l.price,
     // 細い線ではなく、少し太い半透明の帯にする（4px が lightweight-charts の上限）
-    color: alpha(color('--level'), 0.35),
+    color: l.id === state.hoverHline ? alpha(color('--up'), 0.6) : alpha(color('--level'), 0.35),
     lineWidth: 4,
     lineStyle: 0,
     axisLabelVisible: true,
@@ -234,11 +285,17 @@ function updateControls() {
   undoBtn.disabled = state.locked || !n;
   clearBtn.disabled = state.locked || !n;
   renewBtn.hidden = !state.locked;
-  hlineBtn.disabled = !state.bars.length;
+  for (const btn of [hlineBtn, toolBtns.line, toolBtns.pen, toolBtns.erase]) btn.disabled = !state.bars.length;
   for (const btn of toggleBtns) btn.setAttribute('aria-pressed', String(!!prefs[btn.dataset.pref]));
 
   if (state.lining) {
-    hintEl.textContent = 'クリックで水平線を引く（転換点の値の近くはその値に合わせる）。線の上をクリックすると消す';
+    hintEl.textContent = 'クリックで水平線を引く（転換点の値の近くはその値に合わせる）';
+  } else if (state.tool === 'line') {
+    hintEl.textContent = 'ドラッグで直線を引く（押した所から離した所まで）';
+  } else if (state.tool === 'pen') {
+    hintEl.textContent = 'ドラッグで自由に線を描く';
+  } else if (state.tool === 'erase') {
+    hintEl.textContent = '水平線・ライン・ペンの線をクリック（またはなぞる）と消える';
   } else if (state.locked) {
     hintEl.textContent = '描いた後に実際の値動きが進んだので、この予想は確定しました。';
   } else if (state.drawing) {
@@ -276,6 +333,7 @@ async function load() {
     state.draft = store.getDraft(draftKey());
     state.turns = turningPoints(state.bars, state.interval === '1d' ? 5 : 20);
     state.lines = store.getLines(state.symbol);
+    state.drawings = store.getDrawings(draftKey());
     refreshLock();
     render();
     fitView();
@@ -312,20 +370,29 @@ function save() {
 
 // ---------- 描く操作 ----------
 
-function setDrawing(on) {
-  if (on && state.lining) setLining(false);
-  state.drawing = on;
-  drawBtn.setAttribute('aria-pressed', String(on));
-  chartEl.classList.toggle('drawing', on);
-  // 描画中はドラッグでチャートが動かないようにする（ホイールでの拡大縮小は残す）
+// ---------- ツールの切り替え ----------
+
+function setTool(tool) {
+  state.tool = tool;
+  state.drawing = tool === 'draw';
+  state.lining = tool === 'hline';
+  for (const [name, btn] of Object.entries(toolBtns)) btn.setAttribute('aria-pressed', String(name === tool));
+  chartEl.classList.toggle('drawing', !!tool);
+  chartEl.classList.toggle('erasing', tool === 'erase');
+  chartEl.style.cursor = '';
+  drawingsLayer.update({ highlightId: null });
+  // ツールを使っている間はドラッグでチャートが動かないようにする（ホイール・横スクロールは残す）
   chart.applyOptions({
-    handleScroll: on ? { mouseWheel: true, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } : true
+    handleScroll: tool ? { mouseWheel: true, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } : true
   });
-  // 15 分足は 30 日表示だと細すぎて描けないので、直近に寄せる（ホイールで調整可）
-  if (on && state.interval === '15m') {
+  // 線のツールを使うときは、隠していた線も表示する
+  if (tool && tool !== 'draw' && !prefs.lines) { setPref('lines', true); render(); }
+
+  if (tool === 'draw' && state.interval === '15m') {
+    // 15 分足は 30 日表示だと細すぎて描けないので、直近に寄せる（ホイールで調整可）
     const n = state.bars.length + (state.draft?.candles.length || 0);
     chart.timeScale().setVisibleLogicalRange({ from: n - 40, to: n + 24 });
-  } else if (on) {
+  } else if (tool === 'draw') {
     // 次に描く枠が画面の右端より先なら、見える所までずらす
     const next = state.bars.length + (state.draft?.candles.length || 0);
     const r = chart.timeScale().getVisibleLogicalRange();
@@ -337,34 +404,19 @@ function setDrawing(on) {
   updateControls();
 }
 
-// ---------- 水平線 ----------
+const setDrawing = on => setTool(on ? 'draw' : state.tool === 'draw' ? null : state.tool);
 
-function setLining(on) {
-  if (on && state.drawing) setDrawing(false);
-  // 線を引くときは、隠していた水平線も表示する
-  if (on && !prefs.lines) setPref('lines', true);
-  state.lining = on;
-  hlineBtn.setAttribute('aria-pressed', String(on));
-  chartEl.classList.toggle('drawing', on || state.drawing);
-  updateControls();
+for (const [name, btn] of Object.entries(toolBtns)) {
+  btn.addEventListener('click', () => setTool(state.tool === name ? null : name));
 }
+
+// ---------- 水平線 ----------
 
 const SNAP_PX = 8;
 
 chart.subscribeClick(param => {
   if (!state.lining || !param.point || !state.bars.length) return;
   const y = param.point.y;
-
-  // 既存の線の上なら消す
-  const hit = state.lines.findIndex(l => {
-    const ly = candles.priceToCoordinate(l.price);
-    return ly != null && Math.abs(ly - y) <= SNAP_PX / 2 + 1;
-  });
-  if (hit >= 0) {
-    state.lines.splice(hit, 1);
-    saveLines('水平線を消しました');
-    return;
-  }
 
   let price = candles.coordinateToPrice(y);
   if (price == null) return;
@@ -390,7 +442,6 @@ function saveLines(message) {
   renderLines();
 }
 
-hlineBtn.addEventListener('click', () => setLining(!state.lining));
 
 function pointerToChart(e) {
   const rect = chartEl.getBoundingClientRect();
@@ -519,6 +570,123 @@ function updateDrag(price) {
   render();
 }
 
+// ---------- ライン・ペン・消しゴム ----------
+
+const ERASE_PX = 6;
+
+function pointAt(x, y) {
+  const l = chart.timeScale().coordinateToLogical(x);
+  const price = candles.coordinateToPrice(y);
+  const t = l == null ? null : logicalToTime(l);
+  return t == null || price == null ? null : { time: t - offset(), price };
+}
+
+function saveDrawings(message) {
+  if (!store.saveDrawings(draftKey(), state.drawings)) setStatus('保存できませんでした（ブラウザの保存領域が使えません）', true);
+  else if (message) setStatus(message);
+  drawingsLayer.update({ items: state.drawings });
+}
+
+// (x, y) の近くにある水平線・ライン・ペンの線
+function hitTarget(x, y) {
+  if (!prefs.lines) return null;
+  for (const d of [...state.drawings].reverse()) {
+    const pts = drawingsLayer.project(d.points);
+    for (let i = 1; i < pts.length; i++) {
+      if (distanceToSegment(x, y, ...pts[i - 1], ...pts[i]) <= ERASE_PX) return { kind: 'drawing', id: d.id };
+    }
+  }
+  for (const l of state.lines) {
+    const ly = candles.priceToCoordinate(l.price);
+    if (ly != null && Math.abs(ly - y) <= ERASE_PX) return { kind: 'hline', id: l.id };
+  }
+  return null;
+}
+
+function eraseAt(x, y) {
+  const hit = hitTarget(x, y);
+  if (!hit) return;
+  if (hit.kind === 'drawing') {
+    state.drawings = state.drawings.filter(d => d.id !== hit.id);
+    saveDrawings('線を消しました');
+  } else {
+    state.lines = state.lines.filter(l => l.id !== hit.id);
+    saveLines('水平線を消しました');
+  }
+  highlightAt(x, y);
+}
+
+// 消しゴムで指している線を赤くする（水平線は帯の色を変える）
+function highlightAt(x, y) {
+  const hit = state.tool === 'erase' ? hitTarget(x, y) : null;
+  drawingsLayer.update({ highlightId: hit?.kind === 'drawing' ? hit.id : null });
+  const hlineId = hit?.kind === 'hline' ? hit.id : null;
+  if (hlineId !== state.hoverHline) {
+    state.hoverHline = hlineId;
+    renderLines();
+  }
+}
+
+chartEl.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !['line', 'pen', 'erase'].includes(state.tool)) return;
+  const { x, y } = pointerToChart(e);
+  chartEl.setPointerCapture(e.pointerId);
+  e.preventDefault();
+  if (state.tool === 'erase') {
+    state.erasing = true;
+    eraseAt(x, y);
+    return;
+  }
+  const p = pointAt(x, y);
+  if (!p) return;
+  // 描いている間に価格軸が伸び縮みすると、マウスと価格の対応がずれるので固定する
+  chart.priceScale('right').applyOptions({ autoScale: false });
+  state.sketch = { id: crypto.randomUUID?.() || String(Date.now()), type: state.tool, points: [p, p], last: [x, y] };
+  drawingsLayer.update({ preview: state.sketch });
+});
+
+chartEl.addEventListener('pointermove', e => {
+  const { x, y } = pointerToChart(e);
+  if (state.tool === 'erase') {
+    if (state.erasing) eraseAt(x, y);
+    else highlightAt(x, y);
+    return;
+  }
+  const sk = state.sketch;
+  if (!sk) return;
+  const p = pointAt(x, y);
+  if (!p) return;
+  if (sk.type === 'line') {
+    sk.points[1] = p;
+  } else if (Math.hypot(x - sk.last[0], y - sk.last[1]) >= 3) {
+    // ペンは 3px 動くごとに点を足す
+    sk.points.push(p);
+    sk.last = [x, y];
+  } else {
+    sk.points[sk.points.length - 1] = p;
+  }
+  drawingsLayer.update({ preview: sk });
+});
+
+function endSketch() {
+  state.erasing = false;
+  const sk = state.sketch;
+  if (!sk) return;
+  state.sketch = null;
+  chart.priceScale('right').applyOptions({ autoScale: true });
+  drawingsLayer.update({ preview: null });
+  const pts = drawingsLayer.project(sk.points);
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  // ほとんど動かしていないクリックは描かない
+  const moved = a && b && pts.some(q => Math.hypot(q[0] - a[0], q[1] - a[1]) >= 4);
+  if (!moved) return;
+  state.drawings.push({ id: sk.id, type: sk.type, points: sk.points, createdAt: new Date().toISOString() });
+  saveDrawings(sk.type === 'line' ? 'ラインを引きました' : '線を描きました');
+}
+chartEl.addEventListener('pointerup', endSketch);
+chartEl.addEventListener('pointercancel', endSketch);
+chartEl.addEventListener('pointerleave', () => { if (state.tool === 'erase' && !state.erasing) highlightAt(-99, -99); });
+
 function undo() {
   if (state.locked || !state.draft?.candles.length) return;
   state.draft.candles.pop();
@@ -527,7 +695,6 @@ function undo() {
   render();
 }
 
-drawBtn.addEventListener('click', () => setDrawing(!state.drawing));
 undoBtn.addEventListener('click', undo);
 clearBtn.addEventListener('click', () => {
   if (!state.draft?.candles.length || !confirm('この予想をすべて消しますか？')) return;
@@ -546,8 +713,7 @@ renewBtn.addEventListener('click', () => {
 
 document.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
-  if (e.key === 'Escape' && state.drawing) setDrawing(false);
-  if (e.key === 'Escape' && state.lining) setLining(false);
+  if (e.key === 'Escape' && state.tool) setTool(null);
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && state.drawing) { e.preventDefault(); undo(); }
 });
 
@@ -596,8 +762,7 @@ function renderWatchlist() {
 }
 
 function selectSymbol(symbol) {
-  if (state.drawing) setDrawing(false);
-  if (state.lining) setLining(false);
+  if (state.tool) setTool(null);
   state.symbol = symbol;
   renderWatchlist();
   load();
@@ -718,7 +883,7 @@ segBtns.forEach(btn => {
     segBtns.forEach(b => b.classList.toggle('on', b === btn));
     state.interval = btn.dataset.interval;
     setPref('interval', state.interval);
-    if (state.drawing) setDrawing(false);
+    if (state.tool) setTool(null);
     load();
   });
 });

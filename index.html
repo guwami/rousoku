@@ -25,14 +25,18 @@
         <button id="draw" class="tool" aria-pressed="false" title="予想のローソク足を描く（Esc で終了）">✎ 描く</button>
         <button id="undo" class="tool" title="最後の 1 本を消す（⌘Z）">1本戻す</button>
         <button id="clear" class="tool" title="この予想をすべて消す">消す</button>
-        <button id="hline" class="tool" aria-pressed="false" title="水平線を引く（Esc で終了）">― 線を引く</button>
         <button id="renew" class="tool accent" hidden title="確定した予想を履歴に残して、新しく描く">新しく予想する</button>
+        <span class="sep" aria-hidden="true"></span>
+        <button id="hline" class="tool" aria-pressed="false" title="水平線を引く（Esc で終了）">― 水平線</button>
+        <button id="line" class="tool" aria-pressed="false" title="直線を引く（Esc で終了）">／ ライン</button>
+        <button id="pen" class="tool" aria-pressed="false" title="自由に線を描く（Esc で終了）">〰 ペン</button>
+        <button id="erase" class="tool" aria-pressed="false" title="水平線・ライン・ペンの線を消す（Esc で終了）">⌫ 消しゴム</button>
       </div>
       <div class="toggles" role="group" aria-label="表示">
         <span class="toggles-label">表示</span>
         <button class="toggle" data-pref="ma" aria-pressed="true" title="移動平均線（10・25・75）">MA</button>
         <button class="toggle" data-pref="bb" aria-pressed="true" title="ボリンジャーバンド（±1σ・±2σ）">BB</button>
-        <button class="toggle" data-pref="lines" aria-pressed="true" title="引いた水平線">水平線</button>
+        <button class="toggle" data-pref="lines" aria-pressed="true" title="水平線・ライン・ペンの線">線</button>
         <button class="toggle" data-pref="turns" aria-pressed="true" title="トレンドの転換点（山・谷）と値">転換点</button>
       </div>
     </div>
