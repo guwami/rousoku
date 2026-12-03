@@ -32,7 +32,7 @@ const INDICATORS = [
   { key: 'bbUpper2', group: 'bb', color: '--bb', width: 1, style: 1 },
   { key: 'bbMiddle', group: 'bb', color: '--bb', width: 1, style: 0, alpha: 0.45 },
   { key: 'bbLower2', group: 'bb', color: '--bb', width: 1, style: 1 },
-  { key: 'ma5', group: 'ma', color: '--ma-short', width: 2, style: 0 },
+  { key: 'ma10', group: 'ma', color: '--ma-short', width: 2, style: 0 },
   { key: 'ma25', group: 'ma', color: '--ma-mid', width: 2, style: 0 },
   { key: 'ma75', group: 'ma', color: '--ma-long', width: 2, style: 0 }
 ];
@@ -113,9 +113,9 @@ function setStatus(text, isError = false) {
 // ---------- 描画 ----------
 
 function computeIndicators(bars) {
-  const bb = bollinger(bars, 20);
+  const bb = bollinger(bars, 16);   // 証券アプリの設定に合わせて 16 本
   const band = bb.upper1.map((u, i) => ({ time: u.time, upper: u.value, lower: bb.lower1[i].value }));
-  return { bbUpper2: bb.upper2, bbMiddle: bb.middle, bbLower2: bb.lower2, band, ma5: sma(bars, 5), ma25: sma(bars, 25), ma75: sma(bars, 75) };
+  return { bbUpper2: bb.upper2, bbMiddle: bb.middle, bbLower2: bb.lower2, band, ma10: sma(bars, 10), ma25: sma(bars, 25), ma75: sma(bars, 75) };
 }
 
 function render() {

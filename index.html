@@ -30,7 +30,7 @@
       </div>
       <div class="toggles" role="group" aria-label="表示">
         <span class="toggles-label">表示</span>
-        <button class="toggle" data-pref="ma" aria-pressed="true" title="移動平均線（5・25・75）">MA</button>
+        <button class="toggle" data-pref="ma" aria-pressed="true" title="移動平均線（10・25・75）">MA</button>
         <button class="toggle" data-pref="bb" aria-pressed="true" title="ボリンジャーバンド（±1σ・±2σ）">BB</button>
         <button class="toggle" data-pref="lines" aria-pressed="true" title="引いた水平線">水平線</button>
         <button class="toggle" data-pref="turns" aria-pressed="true" title="トレンドの転換点（山・谷）と値">転換点</button>
@@ -44,10 +44,10 @@
       <div id="chart" class="chart"></div>
       <div id="weekdays" class="weekdays" aria-hidden="true"></div>
       <div class="legend">
-        <span><i style="background: var(--ma-short)"></i>MA5</span>
+        <span><i style="background: var(--ma-short)"></i>MA10</span>
         <span><i style="background: var(--ma-mid)"></i>MA25</span>
         <span><i style="background: var(--ma-long)"></i>MA75</span>
-        <span><b class="band"></b>BB ±1σ</span>
+        <span><b class="band"></b>BB(16) ±1σ</span>
         <span><i class="dots"></i>BB ±2σ</span>
         <span><b class="ghost"></b>予想（点線は予想込みの指標）</span>
       </div>

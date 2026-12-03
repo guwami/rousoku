@@ -49,7 +49,7 @@ export function turningPoints(bars, k = 5) {
  * ボリンジャーバンド（中心線 = SMA、上下 = ±1σ と ±2σ）
  * @returns {{middle, upper1, lower1, upper2, lower2}} どれも {time, value}[]
  */
-export function bollinger(bars, period = 20) {
+export function bollinger(bars, period = 16) {
   const middle = [], upper1 = [], lower1 = [], upper2 = [], lower2 = [];
   for (let i = period - 1; i < bars.length; i++) {
     let sum = 0;
